@@ -208,4 +208,9 @@ body[data-theme="Sépia"] #content .article5{background:#fcf8ef}
 const render29=render;render=function(){render28Cards29();};
 function render28Cards29(){render29();if(mode!=='read')return;const root=$('content');for(const group of [...root.querySelectorAll('.article5')]){let current=null;for(const child of [...group.children]){if(child.matches('.heading27')){group.before(child);current=null;continue;}if(child.matches('.caput28')){current=document.createElement('section');current.className='article5';group.before(current);}if(current)current.append(child);else group.before(child);}group.remove();}let current=null;for(const el of [...root.children]){if(el.matches('.article5')){current=el;continue;}if(el.matches('.heading27')){current=null;continue;}if(el.matches('.device11.caput28')){current=document.createElement('section');current.className='article5';el.before(current);current.append(el);}else if(current&&el.matches('.device11,.note'))current.append(el);else current=null;}}
 render();
-</script></html>
+</script><style>
+body:not(.reading2)[data-theme="Sépia"] {--bg:#f8f4f7;--paper:#fff;--ink:#302731;--muted:#746976;--accent:#965477;--line:#e6dce3;}
+body:not(.reading2)[data-theme="Sépia"] #nav23{background:#302331!important;color:#eee5ed!important}
+body:not(.reading2):not([data-theme="Noturno"]) .tile2{background:var(--tone,#f0dce8)!important;color:#302731!important;border:1px solid #d8c9d3!important}
+body:not(.reading2):not([data-theme="Noturno"]) .tile2 small{color:#514552!important}
+</style></html>
