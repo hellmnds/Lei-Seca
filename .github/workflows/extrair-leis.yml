@@ -1,0 +1,72 @@
+name: Extrair Legislacao
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extrair:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar bibliotecas
+        run: pip install requests beautifulsoup4
+
+      - name: Consultar legislacao
+        run: |
+          python <<'PY'
+          import requests
+          import json
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+
+          pasta = Path("legislacao")
+          pasta.mkdir(exist_ok=True)
+
+          fontes = {
+              "estatuto_pcd": "https://www2.camara.leg.br/legin/fed/lei/2015/lei-13146-6-julho-2015-781174-normaatualizada-pl.html",
+              "senado_api": "https://legis.senado.leg.br/dadosabertos/legislacao/lista.json?numero=13146&ano=2015"
+          }
+
+          for nome, url in fontes.items():
+              try:
+                  r = requests.get(url, timeout=60)
+                  r.raise_for_status()
+
+                  if nome == "senado_api":
+                      dados = r.json()
+                  else:
+                      soup = BeautifulSoup(r.content, "html.parser")
+                      for tag in soup(["script", "style", "nav", "del", "s", "strike"]):
+                          tag.decompose()
+                      dados = {
+                          "fonte": url,
+                          "texto": soup.get_text("\n", strip=True)
+                      }
+
+                  arquivo = pasta / f"{nome}.json"
+                  arquivo.write_text(
+                      json.dumps(dados, ensure_ascii=False, indent=2),
+                      encoding="utf-8"
+                  )
+                  print(f"Sucesso: {nome}")
+
+              except Exception as e:
+                  print(f"Erro em {nome}: {e}")
+
+          if not list(pasta.glob("*.json")):
+              raise RuntimeError("Nenhuma fonte retornou dados.")
+          PY
+
+      - name: Disponibilizar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: legislacao-extraida
+          path: legislacao/
