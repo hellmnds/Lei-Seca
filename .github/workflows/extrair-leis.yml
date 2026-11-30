@@ -19,9 +19,8 @@ jobs:
       - name: Instalar bibliotecas
         run: pip install requests beautifulsoup4
 
-      - name: Consultar legislacao
+      - name: Extrair todas as leis
         run: |
-          python <<'PY'
           import requests
           import json
           from pathlib import Path
@@ -30,43 +29,91 @@ jobs:
           pasta = Path("legislacao")
           pasta.mkdir(exist_ok=True)
 
+          base = "https://www.planalto.gov.br/ccivil_03/"
+
           fontes = {
-              "estatuto_pcd": "https://www2.camara.leg.br/legin/fed/lei/2015/lei-13146-6-julho-2015-781174-normaatualizada-pl.html",
-              "senado_api": "https://legis.senado.leg.br/dadosabertos/legislacao/lista.json?numero=13146&ano=2015"
+              "constituicao": base + "constituicao/constituicao.htm",
+              "codigo_penal": base + "decreto-lei/del2848compilado.htm",
+              "codigo_processo_penal": base + "decreto-lei/del3689.htm",
+              "codigo_processo_civil": base + "_ato2015-2018/2015/lei/l13105.htm",
+              "juizados_especiais": base + "leis/l9099.htm",
+              "juizados_fazenda": base + "_ato2007-2010/2009/lei/l12153.htm",
+              "improbidade": base + "leis/l8429.htm",
+              "estatuto_pcd": base + "_ato2015-2018/2015/lei/l13146.htm",
+              "estatuto_servidores": "https://www.al.sp.gov.br/repositorio/legislacao/lei/1968/lei-10261-28.10.1968.html",
+              "plano_carreira": "https://www.al.sp.gov.br/repositorio/legislacao/lei.complementar/2010/lei.complementar-1111-25.05.2010.html",
+              "normas_corregedoria": "https://www.tjsp.jus.br/Corregedoria/Comunicados/NormasJudiciais",
+              "regimento_interno": "https://www.tjsp.jus.br/Download/Portal/Biblioteca/Biblioteca/Legislacao/RegimentoInternoTJSP.pdf",
+              "teletrabalho": "https://esaj.tjsp.jus.br/gcn-frontend-vue/legislacao/find/196070",
+              "eproc": "https://esaj.tjsp.jus.br/gcn-frontend-vue/legislacao/find/229313"
           }
+
+          relatorio = []
 
           for nome, url in fontes.items():
               try:
-                  r = requests.get(url, timeout=60)
+                  r = requests.get(
+                      url,
+                      timeout=90,
+                      headers={"User-Agent": "Mozilla/5.0"}
+                  )
                   r.raise_for_status()
 
-                  if nome == "senado_api":
-                      dados = r.json()
+                  if r.content.startswith(b"%PDF"):
+                      (pasta / f"{nome}.pdf").write_bytes(r.content)
                   else:
+                      (pasta / f"{nome}.html").write_bytes(r.content)
+
                       soup = BeautifulSoup(r.content, "html.parser")
+
+                      links = [
+                          {
+                              "texto": a.get_text(" ", strip=True),
+                              "url": requests.compat.urljoin(r.url, a["href"])
+                          }
+                          for a in soup.find_all("a", href=True)
+                      ]
+
                       for tag in soup(["script", "style", "nav", "del", "s", "strike"]):
                           tag.decompose()
+
                       dados = {
-                          "fonte": url,
-                          "texto": soup.get_text("\n", strip=True)
+                          "fonte": r.url,
+                          "texto": soup.get_text("\n", strip=True),
+                          "links": links
                       }
 
-                  arquivo = pasta / f"{nome}.json"
-                  arquivo.write_text(
-                      json.dumps(dados, ensure_ascii=False, indent=2),
-                      encoding="utf-8"
-                  )
+                      (pasta / f"{nome}.json").write_text(
+                          json.dumps(dados, ensure_ascii=False, indent=2),
+                          encoding="utf-8"
+                      )
+
+                  relatorio.append({
+                      "lei": nome,
+                      "status": "download concluido",
+                      "bytes": len(r.content),
+                      "fonte": r.url
+                  })
+
                   print(f"Sucesso: {nome}")
 
               except Exception as e:
-                  print(f"Erro em {nome}: {e}")
+                  relatorio.append({
+                      "lei": nome,
+                      "status": "erro",
+                      "detalhe": str(e)
+                  })
 
-          if not list(pasta.glob("*.json")):
-              raise RuntimeError("Nenhuma fonte retornou dados.")
-          PY
+                  print(f"Erro: {nome}: {e}")
+
+          (pasta / "relatorio.json").write_text(
+              json.dumps(relatorio, ensure_ascii=False, indent=2),
+              encoding="utf-8"
+          )
+        shell: python
 
       - name: Disponibilizar resultado
         uses: actions/upload-artifact@v4
         with:
-          name: legislacao-extraida
+          name: legislacao-completa
           path: legislacao/
